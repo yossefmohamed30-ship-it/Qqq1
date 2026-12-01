@@ -2041,6 +2041,11 @@ const SHEET_LABEL = {Cash:"Cash", Saraya:"Alma-vera", Dollar:"Dollar", Transfer:
 function shLabel(s){ return SHEET_LABEL[s] || s; }
 const SARAYA_TYPES = ["owner","Opex","Admin","Maintenance","income"];
 const SARAYA_APTS  = ["stone/Private pool","Alma viola","Stone 350"];
+/* لازم تطابق قايمة عمود Category في تاب Alma-vera حرف بحرف */
+const SARAYA_CATEGORIES = [
+  "Housekeeping","Laundry","Apartment supplies","Guest gifts","Transportation","Rent",
+  "Utilities & phone","Pricing","Repairs & equipment","contract fee","Commission","Other"
+];
 const SARAYA_PAID_BY = ["Alma","Me"]; // Admin-only: who actually paid — Alma unless picked otherwise
 /* ⇄ Transfer between accounts — the EGP side is any personal account
    (the Alma-vera business book is deliberately excluded). Records TWO
@@ -2995,6 +3000,13 @@ function renderVoiceFields(){
         html += '<button class="acc-chip'+(vEntry.sarayaType===t?' on':'')+'" onclick="vSet(\'sarayaType\',\''+t+'\')">'+t+'</button>';
       });
       html += '</div></div>';
+      // Category chips → column F (tap the selected one again to clear it)
+      html += '<div class="m-field"><label>Category</label><div class="chip-grid">';
+      SARAYA_CATEGORIES.forEach(function(c, i){
+        var on = vEntry.sarayaCategory===c;
+        html += '<button class="acc-chip'+(on?' on':'')+'" onclick="vSet(\'sarayaCategory\','+(on?"''":'SARAYA_CATEGORIES['+i+']')+')">'+esc(c)+'</button>';
+      });
+      html += '</div></div>';
       if(vEntry.sarayaType==="Admin"){
         // Admin expenses aren't per-apartment — instead ask who actually paid.
         // Alma unless the user explicitly picks otherwise.
@@ -3600,6 +3612,7 @@ function saveVoice(){
       dollarPayer: vEntry.sheet==="Dollar"?(vEntry.dollarPayer||""):"",
       sarayaType: vEntry.sheet==="Saraya"?(vEntry.sarayaType||"owner"):"",
       sarayaApt:  vEntry.sheet==="Saraya"?(vEntry.sarayaApt||"stone/Private pool"):"",
+      sarayaCategory: vEntry.sheet==="Saraya"?(vEntry.sarayaCategory||""):"",
       paidBy: (vEntry.sheet==="Saraya" && vEntry.sarayaType==="Admin")?(vEntry.paidBy||"Alma"):"",
       photo: vEntry.photo||""
     };
@@ -3744,6 +3757,7 @@ function renderDay(){
     if(item.account) sub.push('<span class="hr-tag">'+esc(item.account)+'</span>');
     if(item.expenseType) sub.push('<span class="hr-tag">'+esc(item.expenseType)+'</span>');
     if(item.dollarType) sub.push('<span class="hr-tag">'+esc(item.dollarType)+'</span>');
+    if(item.sarayaCategory) sub.push('<span class="hr-tag">'+esc(item.sarayaCategory)+'</span>');
     if(item.description) sub.push(esc(item.description));
     var row = document.createElement('div');
     row.className = "hist-row";
@@ -3770,6 +3784,7 @@ function openEdit(sheet, item){
     html += field('description','Description', item.description||"", 'text');
     if(sheet==="Cash") html += selectField('expenseType','Expense Type', EXPENSE_TYPES, item.expenseType||"");
     if(sheet==="Saraya"){
+      if(item.sarayaCategory!==undefined) html += selectField('sarayaCategory','Category', [""].concat(SARAYA_CATEGORIES), item.sarayaCategory);
       html += selectField('sarayaType','Type', SARAYA_TYPES, item.sarayaType||"owner");
       html += selectField('sarayaApt','Apt', SARAYA_APTS, item.sarayaApt||"stone/Private pool");
     }
@@ -3796,6 +3811,7 @@ function saveEdit(){
   var acEl=document.getElementById('e-account'); if(acEl) p.account=acEl.value;
   var etEl=document.getElementById('e-expenseType'); if(etEl) p.expenseType=etEl.value;
   var dtEl=document.getElementById('e-dollarType'); if(dtEl) p.dollarType=dtEl.value;
+  var scEl=document.getElementById('e-sarayaCategory'); if(scEl) p.sarayaCategory=scEl.value;
   var stEl=document.getElementById('e-sarayaType'); if(stEl) p.sarayaType=stEl.value;
   var saEl=document.getElementById('e-sarayaApt'); if(saEl) p.sarayaApt=saEl.value;
   var saveBtn=document.querySelector('.m-save'); saveBtn.textContent="Saving…"; saveBtn.disabled=true;
