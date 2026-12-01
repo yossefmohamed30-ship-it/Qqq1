@@ -2712,12 +2712,13 @@ var vEntry = {};
 function openVoiceModal(p, heard, remaining){
   vEntry = {
     sheet: (["Cash","Saraya","Dollar","Transfer"].indexOf(p.sheet)!==-1)?p.sheet:"Cash",
-    flow: (p.flow==="in")?"in":"out",
+    flow: (p.flow==="in"||p.flow==="out")?p.flow:"",
     amount: Math.abs(Number(p.amount)||0),
     account: p.account||"",
     description: p.description||"",
     expenseType: p.expenseType||"",
     dollarType: p.dollarType||"",
+    sarayaType: p.sarayaType||"",
     photo: "",
     photos: [],
     loanPerson: p.loanPerson||"",
@@ -2769,6 +2770,7 @@ function loanPeopleNames_(cb){
 }
 
 function openLoanPersonPicker(context){
+  if(!vEntry.flow){ alert("اختار Expense أو Income الأول."); return; }
   loanPersonPickerFor = context;
   var search = document.getElementById('loanPersonSearch');
   search.value = '';
@@ -2925,6 +2927,14 @@ function cancelVoiceCard(){
   }
 }
 
+function almaSelect_(label, opts, value, onchange, withNone){
+  var h = '<div class="m-field"><label>'+label+'</label><select onchange="'+onchange+'">';
+  h += '<option value="">— Choose —</option>';
+  if(withNone) h += '<option value="None"'+(value==="None"?' selected':'')+'>None</option>';
+  opts.forEach(function(o){ h += '<option value="'+esc(o)+'"'+(value===o?' selected':'')+'>'+esc(o)+'</option>'; });
+  return h + '</select></div>';
+}
+
 function renderVoiceFields(){
   var f=document.getElementById('voiceFields');
   var html="";
@@ -2995,35 +3005,15 @@ function renderVoiceFields(){
         + '</div></div>';
     }
     if(vEntry.sheet==="Saraya"){
-      // Type chips (owner / Opex / Admin / income) → column F
-      html += '<div class="m-field"><label>Type</label><div class="chip-grid">';
-      SARAYA_TYPES.forEach(function(t){
-        html += '<button class="acc-chip'+(vEntry.sarayaType===t?' on':'')+'" onclick="vSet(\'sarayaType\',\''+t+'\')">'+t+'</button>';
-      });
-      html += '</div></div>';
-      // Category dropdown → column F
-      html += '<div class="m-field"><label>Category</label>'
-        + '<select onchange="vEntry.sarayaCategory=this.value">'
-        + '<option value="">Choose category…</option>';
-      SARAYA_CATEGORIES.forEach(function(c){
-        html += '<option value="'+esc(c)+'"'+(vEntry.sarayaCategory===c?' selected':'')+'>'+esc(c)+'</option>';
-      });
-      html += '</select></div>';
+      // Type → column G. Re-renders because Admin swaps Apt for Paid by.
+      html += almaSelect_('Type', SARAYA_TYPES, vEntry.sarayaType, "vSet('sarayaType',this.value)", false);
+      html += almaSelect_('Category', SARAYA_CATEGORIES, vEntry.sarayaCategory, "vEntry.sarayaCategory=this.value", false);
       if(vEntry.sarayaType==="Admin"){
         // Admin expenses aren't per-apartment — instead ask who actually paid.
         // Alma unless the user explicitly picks otherwise.
-        html += '<div class="m-field"><label>Paid by</label><div class="chip-grid">';
-        SARAYA_PAID_BY.forEach(function(w){
-          html += '<button class="acc-chip'+((vEntry.paidBy||"Alma")===w?' on':'')+'" onclick="vSet(\'paidBy\',\''+w+'\')">'+w+'</button>';
-        });
-        html += '</div></div>';
+        html += almaSelect_('Paid by', SARAYA_PAID_BY, vEntry.paidBy, "vEntry.paidBy=this.value", false);
       } else {
-        // Apt chips → column G
-        html += '<div class="m-field"><label>Apt</label><div class="chip-grid">';
-        SARAYA_APTS.forEach(function(a){
-          html += '<button class="acc-chip'+(vEntry.sarayaApt===a?' on':'')+'" onclick="vSet(\'sarayaApt\',\''+a+'\')">'+a+'</button>';
-        });
-        html += '</div></div>';
+        html += almaSelect_('Apt', SARAYA_APTS, vEntry.sarayaApt, "vEntry.sarayaApt=this.value", true);
       }
       // Photos (optional, multiple) → merged into one image → column H
       html += '<div class="m-field"><label>Photos (optional — تقدر تختار أكتر من صورة)</label>'
@@ -3098,10 +3088,6 @@ function renderVoiceFields(){
   if(descEl && vEntry.sheet==="Cash"){
     descEl.oninput=function(){
       vEntry.description=this.value;
-      if(!vEntry._typeTouched){
-        var guess=predictType(this.value, vEntry.sheet);
-        if(guess){ vEntry.expenseType=guess; refreshTypeUI(); }
-      }
       renderTypeSugs();
     };
     setupTypeWidget();
@@ -3200,6 +3186,7 @@ function predictTypes(desc, n){
 function selectField2(id,label,opts,sel){
   var o = opts.map(function(x){return '<option '+(x===sel?'selected':'')+'>'+esc(x)+'</option>';}).join("");
   if(opts.indexOf(sel)===-1 && sel) o='<option selected>'+esc(sel)+'</option>'+o;
+  o = '<option value="">— Choose —</option>' + o;
   return '<div class="m-field"><label>'+label+'</label><select id="'+id+'">'+o+'</select></div>';
 }
 
@@ -3259,6 +3246,7 @@ function vSet(key,val){
   // read current text inputs before re-render so we don't lose edits
   var a=document.getElementById('v-amount'); if(a) vEntry.amount=a.value;
   var d=document.getElementById('v-description'); if(d && !d.readOnly) vEntry.description=d.value;
+  var dty=document.getElementById('v-dollarType'); if(dty) vEntry.dollarType=dty.value;
   var xe=document.getElementById('x-egp'); if(xe) vEntry.xferEgp=xe.value;
   var xu=document.getElementById('x-usd'); if(xu) vEntry.xferUsd=xu.value;
   var xr=document.getElementById('x-rate'); if(xr) vEntry.xferRate=xr.value;
@@ -3561,13 +3549,34 @@ function compositeImages(urls, cb){
   }
 }
 
+function missingChoices_(){
+  var m = [];
+  if(!vEntry.flow) m.push("Expense / Income");
+  if(!vEntry.amount) m.push("المبلغ (Amount)");
+  if(vEntry.sheet==="Dollar"){
+    if(!vEntry.dollarPayer) m.push("حساب الدولار (Account)");
+    if(!vEntry.dollarType) m.push("Transfer type");
+    return m;
+  }
+  if(!vEntry.account) m.push("الحساب (Account)");
+  if(vEntry.sheet==="Cash" && !vEntry.expenseType) m.push("Expense type");
+  if(vEntry.sheet==="Saraya"){
+    if(!vEntry.sarayaType) m.push("Type");
+    if(!vEntry.sarayaCategory) m.push("Category");
+    if(vEntry.sarayaType==="Admin"){ if(!vEntry.paidBy) m.push("Paid by"); }
+    else if(!vEntry.sarayaApt) m.push("Apt (أو None)");
+  }
+  return m;
+}
+
 function saveVoice(){
   if(vEntry.sheet==="Transfer"){ saveTransfer(); return; }
   var a=document.getElementById('v-amount'); if(a) vEntry.amount=Math.abs(parseFloat(a.value)||0);
   var d=document.getElementById('v-description'); if(d) vEntry.description=d.value;
   var dt=document.getElementById('v-dollarType'); if(dt) vEntry.dollarType=dt.value;
   var gi=document.getElementById('v-genInv'); if(gi) vEntry.genInvoice=gi.checked;
-  if(!vEntry.amount){ alert("Enter an amount."); return; }
+  var missing = missingChoices_();
+  if(missing.length){ alert("ناقص تختار:\n• " + missing.join("\n• ")); return; }
 
   // ── Alma-vera: real photos merge into one image; otherwise a hand-filled
   //    invoice pad gets drawn and uploaded to the Photo column ──
@@ -3607,15 +3616,15 @@ function saveVoice(){
     var payload = {
       sheet: vEntry.sheet,
       amount: signed,
-      account: vEntry.account || (vEntry.sheet==="Saraya"?"Saraya":(vEntry.sheet==="Cash"?"Cash":"")),
+      account: vEntry.account || "",
       description: vEntry.description||"",
       expenseType: (vEntry.sheet==="Cash")?(vEntry.expenseType||""):"",
-      dollarType: vEntry.sheet==="Dollar"?(vEntry.dollarType||"Transfer In"):"",
+      dollarType: vEntry.sheet==="Dollar"?vEntry.dollarType:"",
       dollarPayer: vEntry.sheet==="Dollar"?(vEntry.dollarPayer||""):"",
-      sarayaType: vEntry.sheet==="Saraya"?(vEntry.sarayaType||"owner"):"",
-      sarayaApt:  vEntry.sheet==="Saraya"?(vEntry.sarayaApt||"stone/Private pool"):"",
+      sarayaType: vEntry.sheet==="Saraya"?(vEntry.sarayaType||""):"",
+      sarayaApt:  vEntry.sheet==="Saraya" && vEntry.sarayaType!=="Admin" && vEntry.sarayaApt!=="None"?vEntry.sarayaApt:"",
       sarayaCategory: vEntry.sheet==="Saraya"?(vEntry.sarayaCategory||""):"",
-      paidBy: (vEntry.sheet==="Saraya" && vEntry.sarayaType==="Admin")?(vEntry.paidBy||"Alma"):"",
+      paidBy: (vEntry.sheet==="Saraya" && vEntry.sarayaType==="Admin")?vEntry.paidBy:"",
       photo: vEntry.photo||""
     };
     saveToFirebase(payload);
@@ -3786,9 +3795,9 @@ function openEdit(sheet, item){
     html += field('description','Description', item.description||"", 'text');
     if(sheet==="Cash") html += selectField('expenseType','Expense Type', EXPENSE_TYPES, item.expenseType||"");
     if(sheet==="Saraya"){
-      if(item.sarayaCategory!==undefined) html += selectField('sarayaCategory','Category', [""].concat(SARAYA_CATEGORIES), item.sarayaCategory);
-      html += selectField('sarayaType','Type', SARAYA_TYPES, item.sarayaType||"owner");
-      html += selectField('sarayaApt','Apt', SARAYA_APTS, item.sarayaApt||"stone/Private pool");
+      if(item.sarayaCategory!==undefined) html += selectField('sarayaCategory','Category', [""].concat(SARAYA_CATEGORIES), item.sarayaCategory||"");
+      html += selectField('sarayaType','Type', [""].concat(SARAYA_TYPES), item.sarayaType||"");
+      html += selectField('sarayaApt','Apt', [""].concat(SARAYA_APTS), item.sarayaApt||"");
     }
   }
   f.innerHTML = html;
@@ -3799,8 +3808,12 @@ function field(id,label,val,type){
     '<input id="e-'+id+'" type="'+type+'" value="'+esc(val)+'"></div>';
 }
 function selectField(id,label,opts,sel){
-  var o = opts.map(function(x){return '<option '+(x===sel?'selected':'')+'>'+esc(x)+'</option>';}).join("");
+  var o = opts.map(function(x){
+    if(x==="") return '<option value="" '+(!sel?'selected':'')+'>— None —</option>';
+    return '<option '+(x===sel?'selected':'')+'>'+esc(x)+'</option>';
+  }).join("");
   if(opts.indexOf(sel)===-1 && sel) o = '<option selected>'+esc(sel)+'</option>'+o;
+  if(!sel && opts.indexOf("")===-1) o = '<option value="" selected>— None —</option>'+o;
   return '<div class="m-field"><label>'+label+'</label><select id="e-'+id+'">'+o+'</select></div>';
 }
 function closeEdit(){ document.getElementById('editModal').classList.remove('active'); editTarget=null; }
@@ -3855,7 +3868,7 @@ function startFlow(){
     return;
   }
   // open the single confirmation-style card, empty, for fast manual entry
-  openVoiceModal({sheet:"Cash", flow:"out", amount:0, account:"", description:"", expenseType:"", dollarType:""}, "");
+  openVoiceModal({sheet:"Cash", flow:"", amount:0, account:"", description:"", expenseType:"", dollarType:""}, "");
 }
 
 /* same entry card, but opened straight on the ⇄ Transfer tab */
