@@ -2712,7 +2712,7 @@ var vEntry = {};
 function openVoiceModal(p, heard, remaining){
   vEntry = {
     sheet: (["Cash","Saraya","Dollar","Transfer"].indexOf(p.sheet)!==-1)?p.sheet:"Cash",
-    flow: (p.flow==="in"||p.flow==="out")?p.flow:"",
+    flow: (p.flow==="in")?"in":"out",
     amount: Math.abs(Number(p.amount)||0),
     account: p.account||"",
     description: p.description||"",
@@ -2770,7 +2770,6 @@ function loanPeopleNames_(cb){
 }
 
 function openLoanPersonPicker(context){
-  if(!vEntry.flow){ alert("اختار Expense أو Income الأول."); return; }
   loanPersonPickerFor = context;
   var search = document.getElementById('loanPersonSearch');
   search.value = '';
@@ -3551,7 +3550,6 @@ function compositeImages(urls, cb){
 
 function missingChoices_(){
   var m = [];
-  if(!vEntry.flow) m.push("Expense / Income");
   if(!vEntry.amount) m.push("المبلغ (Amount)");
   if(vEntry.sheet==="Dollar"){
     if(!vEntry.dollarPayer) m.push("حساب الدولار (Account)");
@@ -3868,7 +3866,7 @@ function startFlow(){
     return;
   }
   // open the single confirmation-style card, empty, for fast manual entry
-  openVoiceModal({sheet:"Cash", flow:"", amount:0, account:"", description:"", expenseType:"", dollarType:""}, "");
+  openVoiceModal({sheet:"Cash", flow:"out", amount:0, account:"", description:"", expenseType:"", dollarType:""}, "");
 }
 
 /* same entry card, but opened straight on the ⇄ Transfer tab */
