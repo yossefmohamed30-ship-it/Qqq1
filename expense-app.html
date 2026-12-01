@@ -940,6 +940,7 @@ body.day .scan-core{background:radial-gradient(circle at 40% 35%, #fff, #e6f0fb)
 .m-file{width:100%;box-sizing:border-box;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;color:var(--muted);font-size:12px;font-family:inherit;}
 .photo-status{font-size:11px;color:var(--green);margin-top:6px;min-height:14px;}
 .m-field input,.m-field select{width:100%;background:var(--card2);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;color:var(--txt);font-family:var(--mono);font-size:14px;outline:none;transition:.25s;}
+.m-field select option{background:var(--bg);color:var(--txt);}
 .m-field input:focus,.m-field select:focus{border-color:rgba(127,201,232,.45);box-shadow:0 0 0 3px rgba(127,201,232,.05);}
 .modal-actions{display:flex;gap:10px;margin-top:20px;position:sticky;bottom:0;padding:12px 0 2px;background:linear-gradient(to bottom,rgba(11,16,32,0),rgba(11,16,32,.96) 28%);z-index:2;}
 .m-save{flex:1;background:rgba(127,201,232,.1);border:1px solid rgba(127,201,232,.4);color:var(--green);border-radius:14px;padding:15px;font-family:var(--mono);font-size:14px;font-weight:700;cursor:pointer;transition:all .25s cubic-bezier(.2,.8,.3,1);}
@@ -3000,13 +3001,14 @@ function renderVoiceFields(){
         html += '<button class="acc-chip'+(vEntry.sarayaType===t?' on':'')+'" onclick="vSet(\'sarayaType\',\''+t+'\')">'+t+'</button>';
       });
       html += '</div></div>';
-      // Category chips → column F (tap the selected one again to clear it)
-      html += '<div class="m-field"><label>Category</label><div class="chip-grid">';
-      SARAYA_CATEGORIES.forEach(function(c, i){
-        var on = vEntry.sarayaCategory===c;
-        html += '<button class="acc-chip'+(on?' on':'')+'" onclick="vSet(\'sarayaCategory\','+(on?"''":'SARAYA_CATEGORIES['+i+']')+')">'+esc(c)+'</button>';
+      // Category dropdown → column F
+      html += '<div class="m-field"><label>Category</label>'
+        + '<select onchange="vEntry.sarayaCategory=this.value">'
+        + '<option value="">Choose category…</option>';
+      SARAYA_CATEGORIES.forEach(function(c){
+        html += '<option value="'+esc(c)+'"'+(vEntry.sarayaCategory===c?' selected':'')+'>'+esc(c)+'</option>';
       });
-      html += '</div></div>';
+      html += '</select></div>';
       if(vEntry.sarayaType==="Admin"){
         // Admin expenses aren't per-apartment — instead ask who actually paid.
         // Alma unless the user explicitly picks otherwise.
