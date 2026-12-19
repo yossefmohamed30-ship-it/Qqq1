@@ -6786,7 +6786,7 @@ document.addEventListener('click', function(e){
   else if(act==='retry'){ S.loading=false; load(true); }
 });
 document.addEventListener('click', function(e){ if(e.target && e.target.id==='dshSheetBg') closeSheet(); });
-/* the link in the Google Sheet opens straight here; the lock screen still sits on top */
+/* the link in the Google Sheet opens straight here. NOTE: there is no sign-in yet. */
 if(location.hash==='#dashboard') setTimeout(function(){ window.openDashboard(); }, 500);
 })();
 </script>
