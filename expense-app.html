@@ -1790,11 +1790,64 @@ function saveToFirebase(payload, tsOverride){
     status: "pending"
   });
 
+  // Alma-vera entries also go straight to the Alma Stay site
+  try{ if(payload.sheet === "Saraya") almaSend(payload); }catch(e){}
+
   // كاتب واحد بس: التطبيق بيحط في Firebase، والمزامنة في جوجل هي اللي
   // بتكتب في الشيت. مفيش تكرار ممكن يحصل، ومفيش طابور بيتعلق على الموبايل.
   updateSyncBadge();
   return payload;
 }
+
+/* ============================================================
+   ALMA STAY — every Alma-vera entry goes straight to the site.
+   The entry waits on this phone until the site says it has it.
+   The site knows each entry by its _eid, so sending again never
+   adds it twice. The key stays on this phone only.
+   ============================================================ */
+var ALMA_URL = "https://app.almaverastay.com/api/erp/app-in";
+var ALMA_Q = "jfin_alma_q_v1", ALMA_K = "jfin_alma_key_v1", almaBusy = false, almaSaid = "";
+function almaGet(){ try{ return JSON.parse(localStorage.getItem(ALMA_Q) || "[]"); }catch(e){ return []; } }
+function almaSet(l){ try{ localStorage.setItem(ALMA_Q, JSON.stringify(l)); }catch(e){} }
+function almaKey(){
+  var k = localStorage.getItem(ALMA_K);
+  if(!k){ var a = new Uint8Array(24); crypto.getRandomValues(a); k = Array.from(a).map(function(b){ return ("0"+b.toString(16)).slice(-2); }).join(""); localStorage.setItem(ALMA_K, k); }
+  return k;
+}
+function almaSend(p){
+  var l = almaGet();
+  l.push({ eid:p._eid, type:p.sarayaType||"", amount:p.amount, payer:p.account||"", category:p.sarayaCategory||"", apt:p.sarayaApt||"", description:p.description||"", paidBy:p.paidBy||"" });
+  almaSet(l); almaPush();
+}
+function almaNote(html){
+  if(html === almaSaid) return; almaSaid = html;
+  var b = document.getElementById("almaNote");
+  if(!html){ if(b) b.remove(); return; }
+  if(!b){ b = document.createElement("div"); b.id = "almaNote"; b.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:900;background:#111827;color:#fff;border-radius:14px;padding:14px 16px;font:500 14px/1.45 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35)"; document.body.appendChild(b); }
+  b.innerHTML = html + ' <button type="button" onclick="almaNote(\'\')" style="float:right;background:none;border:0;color:#9CA3AF;font:inherit;padding:0 0 0 12px">Close</button>';
+}
+function almaPush(){
+  if(almaBusy) return; almaBusy = true;
+  var part = almaGet().filter(function(x){ return !x.why; }).slice(0, 10);
+  fetch(ALMA_URL, { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ key:almaKey(), items:part }) })
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      almaBusy = false;
+      if(j.wait){ almaNote('Connect to Alma Stay: open <b>Money</b> on the site and press Connect. The code is <b>'+esc(j.code)+'</b>'); return; }
+      if(!j.ok) return;
+      var done = j.done || [], bad = j.bad || [];
+      almaSet(almaGet().filter(function(x){ return done.indexOf(x.eid) === -1; }).map(function(x){ bad.forEach(function(b){ if(b.eid === x.eid) x.why = b.why; }); return x; }));
+      var stuck = almaGet().filter(function(x){ return x.why; });
+      almaNote(stuck.length ? 'Alma Stay did not take '+stuck.length+(stuck.length===1?' entry':' entries')+': '+esc(stuck[0].description||String(stuck[0].amount))+'. '+esc(stuck[0].why)+'. Add it on the site. <button type="button" onclick="almaClear()" style="background:none;border:0;color:#93C5FD;font:inherit;padding:0">I added it</button>' : '');
+      if(done.length && almaGet().some(function(x){ return !x.why; })) almaPush();
+    })
+    .catch(function(){ almaBusy = false; });
+}
+function almaClear(){ almaSet(almaGet().filter(function(x){ return !x.why; })); almaNote(''); }
+window.addEventListener("online", almaPush);
+document.addEventListener("visibilitychange", function(){ if(!document.hidden) almaPush(); });
+setInterval(function(){ if(!document.hidden && almaGet().some(function(x){ return !x.why; })) almaPush(); }, 60000);
+setTimeout(almaPush, 3000);
 
 /* ============================================================
    LEDGER — سجل محلي بآخر المعاملات وحالتها الحقيقية
