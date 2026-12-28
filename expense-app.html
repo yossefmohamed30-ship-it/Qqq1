@@ -2101,6 +2101,8 @@ const SARAYA_CATEGORIES = [
   "Housekeeping","Laundry","Apartment supplies","Guest gifts","Transportation","Rent",
   "Utilities & phone","Pricing","Repairs & equipment","contract fee","Commission","Other"
 ];
+/* "Alma" = مصروف على الشركة نفسها: بيخفي Category وApt، وبيتسجل في الشيت والموقع Admin */
+const ALMA_TYPE = "Alma";
 const SARAYA_PAID_BY = ["Alma","Me"]; // Admin-only: who actually paid — Alma unless picked otherwise
 /* ⇄ Transfer between accounts — the EGP side is any personal account
    (the Alma-vera business book is deliberately excluded). Records TWO
@@ -3059,9 +3061,11 @@ function renderVoiceFields(){
     }
     if(vEntry.sheet==="Saraya"){
       // Type → column G. Re-renders because Admin swaps Apt for Paid by.
-      html += almaSelect_('Type', SARAYA_TYPES, vEntry.sarayaType, "vSet('sarayaType',this.value)", false);
-      html += almaSelect_('Category', SARAYA_CATEGORIES, vEntry.sarayaCategory, "vEntry.sarayaCategory=this.value", false);
-      if(vEntry.sarayaType==="Admin"){
+      html += almaSelect_('Type', [ALMA_TYPE].concat(SARAYA_TYPES), vEntry.sarayaType, "vSet('sarayaType',this.value)", false);
+      if(vEntry.sarayaType!==ALMA_TYPE) html += almaSelect_('Category', SARAYA_CATEGORIES, vEntry.sarayaCategory, "vEntry.sarayaCategory=this.value", false);
+      if(vEntry.sarayaType===ALMA_TYPE){
+        html += almaSelect_('Paid by (Alma = الشركة)', SARAYA_PAID_BY, vEntry.paidBy, "vEntry.paidBy=this.value", false);
+      } else if(vEntry.sarayaType==="Admin"){
         // Admin expenses aren't per-apartment — instead ask who actually paid.
         // Alma unless the user explicitly picks otherwise.
         html += almaSelect_('Paid by', SARAYA_PAID_BY, vEntry.paidBy, "vEntry.paidBy=this.value", false);
@@ -3614,8 +3618,8 @@ function missingChoices_(){
   if(vEntry.sheet==="Cash" && !vEntry.expenseType) m.push("Expense type");
   if(vEntry.sheet==="Saraya"){
     if(!vEntry.sarayaType) m.push("Type");
-    if(!vEntry.sarayaCategory) m.push("Category");
-    if(vEntry.sarayaType==="Admin"){ if(!vEntry.paidBy) m.push("Paid by"); }
+    if(!vEntry.sarayaCategory && vEntry.sarayaType!==ALMA_TYPE) m.push("Category");
+    if(vEntry.sarayaType==="Admin" || vEntry.sarayaType===ALMA_TYPE){ if(!vEntry.paidBy) m.push("Paid by"); }
     else if(!vEntry.sarayaApt) m.push("Apt (أو None)");
   }
   return m;
@@ -3629,6 +3633,11 @@ function saveVoice(){
   var gi=document.getElementById('v-genInv'); if(gi) vEntry.genInvoice=gi.checked;
   var missing = missingChoices_();
   if(missing.length){ alert("ناقص تختار:\n• " + missing.join("\n• ")); return; }
+
+  // Alma = company expense: recorded as Admin, with no category and no apartment
+  if(vEntry.sheet==="Saraya" && vEntry.sarayaType===ALMA_TYPE){
+    vEntry.sarayaType="Admin"; vEntry.sarayaCategory=""; vEntry.sarayaApt="";
+  }
 
   // ── Alma-vera: real photos merge into one image; otherwise a hand-filled
   //    invoice pad gets drawn and uploaded to the Photo column ──
