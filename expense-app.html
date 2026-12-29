@@ -1833,7 +1833,7 @@ function almaPush(){
     .then(function(r){ return r.json(); })
     .then(function(j){
       almaBusy = false;
-      if(j.wait){ almaNote('Connect to Alma Stay: open <b>Money</b> on the site and press Connect. The code is <b>'+esc(j.code)+'</b>'); return; }
+      if(j.wait) return; // not connected yet: the entry stays in the queue, and the site's Money page shows the request
       if(!j.ok) return;
       var done = j.done || [], bad = j.bad || [];
       almaSet(almaGet().filter(function(x){ return done.indexOf(x.eid) === -1; }).map(function(x){ bad.forEach(function(b){ if(b.eid === x.eid) x.why = b.why; }); return x; }));
