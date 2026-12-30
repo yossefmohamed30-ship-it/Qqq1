@@ -262,6 +262,22 @@ body.day .dollar-total{color:#8B6914 !important;}
 body.day .dol-nm{color:#5A7593 !important;}
 body.day .dol-val{color:#8B6914 !important;}
 
+/* ═══ COMPANY CARD: what the company has with you ═══ */
+.co-card{margin-top:-5px;margin-bottom:15px;position:relative;z-index:2;border:1px solid rgba(127,201,232,.24);border-radius:18px;
+  background:rgba(10,13,24,.92);backdrop-filter:blur(10px);padding:14px 16px;cursor:pointer;transition:all .3s cubic-bezier(.2,.8,.3,1);
+  animation:cardrise .55s cubic-bezier(.2,.85,.3,1.05) .38s backwards;}
+.co-card:active{transform:scale(.985);}
+.co-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px;}
+.co-note{font-size:10px;color:var(--muted);}
+.co-two{display:grid;grid-template-columns:1fr 1fr;}
+.co-two>div{min-width:0;}
+.co-two>div+div{border-left:1px solid var(--line2);padding-left:14px;}
+.co-card .co-usd{color:var(--yellow);}
+.co-card .co-usd.neg{color:var(--red);}
+body.day .co-card{background:rgba(255,255,255,.55) !important;border-color:rgba(120,170,225,.45) !important;}
+body.day .co-note{color:#5A7593 !important;}
+body.day .co-card .co-usd{color:#8B6914 !important;}
+
 /* ═══ VISA MISR DAD/MOM TOGGLE ═══ */
 .vm-card{cursor:pointer;position:relative;transition:all .25s cubic-bezier(.2,.8,.3,1);}
 .vm-card:active{transform:scale(.97);}
@@ -1493,6 +1509,15 @@ body.day .burger-btn{background:rgba(255,255,255,.7);}
       </div>
     </div>
 
+    <!-- COMPANY: the totals of the tabs Alma-vera and Almavera dollar -->
+    <div class="co-card" id="coCard" onclick="openSbal()">
+      <div class="co-top"><span class="dollar-label" style="margin:0">Alma Vera company</span><span class="co-note">should be with you</span></div>
+      <div class="co-two">
+        <div><div class="balname">Pounds</div><div class="balval" id="b-co-egp">—</div></div>
+        <div><div class="balname">Dollars</div><div class="balval co-usd" id="b-co-usd">—</div></div>
+      </div>
+    </div>
+
     <div class="actions">
       <button class="act-pill add" onclick="startFlow()" aria-label="Add">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -2154,6 +2179,7 @@ function cacheSet(key,data){
 function cacheClear(key){ try{ localStorage.removeItem(key); }catch(e){} }
 
 function loadBalances(force){
+  loadCompany();
   var btn = document.getElementById('balrefresh');
   // Show cached instantly
   var cached = cacheGet(CACHE_BAL);
@@ -2187,6 +2213,30 @@ function loadBalances(force){
     delete window[cbName];
   };
   document.body.appendChild(s);
+}
+
+/* ─── COMPANY MONEY: pounds from the tab Alma-vera, dollars from the tab Almavera dollar ─── */
+var CO_KEY = 'jfin_co_v1', CO_TAB = 'Almavera dollar';
+function coUsd(res){
+  // The balance is the sum of every line. Without the opening line the list was cut, so no number is better than a wrong one.
+  if(!res || res.status!=='ok' || !res.items || !res.items.some(function(t){ return t.description==='رصيد افتتاحي'; })) return null;
+  return Math.round(res.items.reduce(function(a,t){ return a+(Number(t.amount)||0); },0)*100)/100;
+}
+function coUsdText(v){ return (v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function showCompany(c){
+  setBal('b-co-egp', c.egp);
+  var el=document.getElementById('b-co-usd'), ok=typeof c.usd==='number';
+  el.textContent = ok ? coUsdText(c.usd) : '—';
+  el.className = 'balval co-usd'+(ok&&c.usd<0?' neg':'');
+}
+function loadCompany(){
+  var c=null;
+  try{ c=JSON.parse(localStorage.getItem(CO_KEY)); }catch(e){}
+  c = c || {};
+  if(c.egp!=null || c.usd!=null) showCompany(c);
+  function got(k,v){ if(typeof v!=='number'||isNaN(v)||v===c[k]) return; c[k]=v; try{ localStorage.setItem(CO_KEY,JSON.stringify(c)); }catch(e){} showCompany(c); }
+  jsonpCall({action:'sheettotals'}, function(res){ if(res&&res.status==='ok') got('egp', res.Saraya); }, function(){});
+  jsonpCall({action:'alltx', sheet:CO_TAB}, function(res){ got('usd', coUsd(res)); }, function(){});
 }
 
 function showBalances(d){
@@ -4702,7 +4752,12 @@ function sbalShowList(){
         +'<span class="sbal-nm">'+shLabel(s.name)+' <span class="arr">›</span></span>'
         +'<span class="sbal-vl '+(p?'p':'n')+'">'+(p?'+':'')+Math.round(s.v).toLocaleString()+' EGP</span></div>';
     });
+    h+='<div class="sbal-row" onclick="sbalShowTx(CO_TAB)"><span class="sbal-nm">Alma-vera dollars <span class="arr">›</span></span><span class="sbal-vl" id="coSbUsd">…</span></div>';
     body.innerHTML=h;
+    function put(v){ var el=document.getElementById('coSbUsd'); if(el){ el.textContent=v==null?'—':coUsdText(v); el.className='sbal-vl '+(v<0?'n':'p'); } }
+    var had=null; try{ had=(JSON.parse(localStorage.getItem(CO_KEY))||{}).usd; }catch(e){}
+    put(had);   // what the home card shows, until the sheet answers
+    jsonpCall({action:'alltx', sheet:CO_TAB}, function(r){ var v=coUsd(r); if(v!=null) put(v); }, function(){});
   }, function(){
     body.innerHTML='<div class="tx-loading" style="color:var(--red)">Could not reach sheet.</div>';
   });
