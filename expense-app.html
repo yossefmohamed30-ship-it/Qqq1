@@ -1831,7 +1831,7 @@ function saveToFirebase(payload, tsOverride){
    adds it twice. The key stays on this phone only.
    ============================================================ */
 var ALMA_URL = "https://app.almaverastay.com/api/erp/app-in";
-var ALMA_Q = "jfin_alma_q_v1", ALMA_K = "jfin_alma_key_v1", almaBusy = false, almaSaid = "";
+var ALMA_Q = "jfin_alma_q_v1", ALMA_K = "jfin_alma_key_v1", almaBusy = false, almaSaid = "", almaShot = "", almaPicBusy = false;
 function almaGet(){ try{ return JSON.parse(localStorage.getItem(ALMA_Q) || "[]"); }catch(e){ return []; } }
 function almaSet(l){ try{ localStorage.setItem(ALMA_Q, JSON.stringify(l)); }catch(e){} }
 function almaKey(){
@@ -1842,7 +1842,54 @@ function almaKey(){
 function almaSend(p){
   var l = almaGet();
   l.push({ eid:p._eid, type:p.sarayaType||"", amount:p.amount, payer:p.account||"", category:p.sarayaCategory||"", apt:p.sarayaApt||"", description:p.description||"", paidBy:p.paidBy||"" });
-  almaSet(l); almaPush();
+  almaSet(l);
+  // The entry goes first and never waits for its photo.
+  if(almaShot && p.amount < 0){ var row = { eid:p._eid, item:l[l.length-1], photo:almaShot }; almaPic("readwrite", function(t){ t.put(row); }, almaPics); }
+  almaPush();
+}
+/* Invoice photos wait in the phone's own database until the site has them. */
+function almaPic(mode, work, then){
+  try{
+    var q = indexedDB.open("jfin_alma_photos", 1);
+    q.onupgradeneeded = function(){ q.result.createObjectStore("p", { keyPath:"eid" }); };
+    q.onsuccess = function(){
+      var db = q.result, t = db.transaction("p", mode), out = work(t.objectStore("p"));
+      t.oncomplete = function(){ db.close(); if(then) then(out && out.result); };
+      t.onabort = t.onerror = function(){ db.close(); };
+    };
+  }catch(e){}
+}
+function almaPics(){
+  if(almaPicBusy) return; almaPicBusy = true;
+  var free = setTimeout(function(){ almaPicBusy = false; }, 90000), end = function(){ clearTimeout(free); almaPicBusy = false; };
+  almaPic("readonly", function(t){ return t.getAll(null, 1); }, function(l){
+    var x = l && l[0]; if(!x){ end(); return; }
+    almaJpeg(x.photo, function(data){
+      fetch(ALMA_URL, { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ key:almaKey(), items:[], photos:[Object.assign({}, x.item, { photo:data })] }) })
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          end();
+          if(j.ok && (j.photos||[]).indexOf(x.eid) !== -1) almaPic("readwrite", function(t){ t.delete(x.eid); }, almaPics);
+        })
+        .catch(end);
+    });
+  });
+}
+/* The site takes a JPEG of up to 2 MB. */
+function almaJpeg(url, cb){
+  var bare = function(u){ return String(u).split(",")[1] || ""; };
+  if(/^data:image\/jpe?g/i.test(url) && url.length < 2500000){ cb(bare(url)); return; }
+  var im = new Image();
+  im.onload = function(){
+    try{
+      var s = Math.min(1, 1500/im.width, 4000/im.height), c = document.createElement("canvas");
+      c.width = Math.round(im.width*s); c.height = Math.round(im.height*s);
+      var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      cb(bare(c.toDataURL("image/jpeg", 0.7)));
+    }catch(e){ cb(bare(url)); }
+  };
+  im.onerror = function(){ cb(bare(url)); };
+  im.src = url;
 }
 function almaNote(html){
   if(html === almaSaid) return; almaSaid = html;
@@ -1869,10 +1916,10 @@ function almaPush(){
     .catch(function(){ almaBusy = false; });
 }
 function almaClear(){ almaSet(almaGet().filter(function(x){ return !x.why; })); almaNote(''); }
-window.addEventListener("online", almaPush);
-document.addEventListener("visibilitychange", function(){ if(!document.hidden) almaPush(); });
+window.addEventListener("online", function(){ almaPush(); almaPics(); });
+document.addEventListener("visibilitychange", function(){ if(!document.hidden){ almaPush(); almaPics(); } });
 setInterval(function(){ if(!document.hidden && almaGet().some(function(x){ return !x.why; })) almaPush(); }, 60000);
-setTimeout(almaPush, 3000);
+setTimeout(function(){ almaPush(); almaPics(); }, 3000);
 
 /* ============================================================
    LEDGER — سجل محلي بآخر المعاملات وحالتها الحقيقية
@@ -3738,7 +3785,10 @@ function saveVoice(){
       paidBy: (vEntry.sheet==="Saraya" && vEntry.sarayaType==="Admin")?vEntry.paidBy:"",
       photo: vEntry.photo||""
     };
+    // a photo the user took (not the invoice this app draws) is also the invoice on the Alma Stay site
+    almaShot = (vEntry.sheet==="Saraya" && (vEntry.photos||[]).length) ? payload.photo : "";
     saveToFirebase(payload);
+    almaShot = "";
     // a bank-SMS purchase teaches the shop memory: this price → this item + category
     if(vEntry._fromSms && vEntry._merchant && (vEntry.description || "").trim()){
       try{ merchLearn(vEntry._merchant, vEntry.amount, vEntry.expenseType || "", vEntry.description.trim()); }catch(e){}
