@@ -2185,7 +2185,7 @@ const XFER_EGP_ACCTS = ["Qnb","Insta","Cash","VF","Visa-Misr","Visa-Misr 2"];
 const DOLLAR_PAYERS = ["Binance","Redotpay","Kast","Dollar cash","Phantom","Qnb dollar"];
 
 const EXPENSE_TYPES = [
-  "Paycheck","Bonus","Indriver","Parental Support","Side Income","Indriver fees",
+  "Monthly Company Profit","Side Income",
   "Loan","Repaid","Dollar Withdrawal","Dollar Deposit","Breakfast","Diet Food","Junk",
   "snacks","Fuel","Car repair","Clothes","Personal Items","Accessories","Supplements",
   "Water","Education fees","Medicine","Internet","Calls","One-Off","Gameaa","Tips& Gratuities",
@@ -2195,7 +2195,10 @@ const EXPENSE_TYPES = [
   "Transfer=>Insta","Transfer=>VF","Transfer=>Visa-Misr","Transfer=>Visa-Misr 2","Transfer=>Cash","Transfer=>Qnb","Uber"
 ];
 
-const DOLLAR_TYPES = ["Transfer In","Transfer Out","Profit","loss","Loan","Repaid"];
+/* No longer used for new entries. Old lines keep them. */
+const OLD_TYPES = ["Paycheck","Bonus","Indriver","Parental Support","Indriver fees"];
+
+const DOLLAR_TYPES = ["Monthly Company Profit","Side Income","Transfer In","Transfer Out","Profit","loss","Loan","Repaid"];
 
 const ACCENT = {Qnb:"#E8C547",Insta:"#9B8AD4",Cash:"#6FA8DC",VF:"#E5564E","Visa-Misr":"#3DD66A","Visa-Misr 2":"#2E7DD6"};
 
@@ -2869,7 +2872,7 @@ function openVoiceModal(p, heard, remaining){
     amount: Math.abs(Number(p.amount)||0),
     account: p.account||"",
     description: p.description||"",
-    expenseType: p.expenseType||"",
+    expenseType: OLD_TYPES.indexOf(p.expenseType)===-1 ? (p.expenseType||"") : "",
     dollarType: p.dollarType||"",
     sarayaType: p.sarayaType||"",
     photo: "",
@@ -2888,7 +2891,7 @@ function openVoiceModal(p, heard, remaining){
     _merchChips: Array.isArray(p._merchChips) ? p._merchChips : [],
     _usd: Number(p._usd)||0,
     _usdNote: p._usdNote||"",
-    _typeTouched: !!p.expenseType
+    _typeTouched: !!p.expenseType && OLD_TYPES.indexOf(p.expenseType)===-1
   };
   var head = document.querySelector('#voiceModal .modal-head');
   if(heard){
@@ -3301,7 +3304,6 @@ var KEYWORD_TYPES = [
   {t:"Internet", w:["نت","انترنت","باقه","باقة","واي فاي"]},
   {t:"Calls", w:["شحن","رصيد","مكالمات","فودافون كاش"]},
   {t:"Uber", w:["اوبر","uber","رحله","رحلة","مشوار"]},
-  {t:"Indriver", w:["انديرايفر","indriver","ان درايفر"]},
   {t:"Gym", w:["جيم","نادي","تمرين","فتنس"]},
   {t:"Snacks", w:["سناكس","سناك","مقرمشات","بسكويت","شيكولا"]}
 ];
@@ -3323,7 +3325,7 @@ function predictTypes(desc, n){
   var qWords=q.split(/\s+/).filter(function(w){return w.length>=2;});
   var scores={};
   Object.keys(mem).forEach(function(k){
-    var t=mem[k].type; if(!t) return;
+    var t=mem[k].type; if(!t || OLD_TYPES.indexOf(t)!==-1) return;
     var s=0;
     if(k===q) s+=5;
     if(k.indexOf(q)!==-1 || q.indexOf(k)!==-1) s+=3;
@@ -6344,7 +6346,7 @@ var TYPE_GROUP = {
   'Minor Maintenance':'Others','Education fees':'Others','Device':'Others'
 };
 var OCCASIONAL = {'Occasional Supplies':1,'Accessories':1,'Car repair':1,'Medicine':1,'Minor Maintenance':1,'Education fees':1,'Oil change':1,'Vehicle Maintenamce Uplift':1,'Device':1,'One-Off':1};
-var INCOME_TYPES = {'Paycheck':'Salary & bonus','Bonus':'Salary & bonus','Indriver':'Side income','Side Income':'Side income',
+var INCOME_TYPES = {'Monthly Company Profit':'Company profit','Paycheck':'Salary & bonus','Bonus':'Salary & bonus','Indriver':'Side income','Side Income':'Side income',
   'Parental Support':'Family support','Fuel Reimbursement':'Reimbursements','Engine Oil Reimbursement':'Reimbursements','Vehicle Maintenamce Uplift':'Reimbursements'};
 var BIG_TYPES = {'Accessories':1,'One-Off':1,'Personal Items':1,'Occasional Supplies':1,'Device':1};
 var BIG_KW = /ايفون|iphone|ايباد|ipad|موبايل|mobile|phone|لاب\s?توب|laptop|macbook|ماك\s?بوك|ساعه|ساعة|watch|تلفزيون|\btv\b|شاشه|شاشة|ثلاجه|ثلاجة|غسالة|غساله|بوتجاز|تكييف|سيارة|سياره|عربية|موتوسيكل|كاميرا|airpods|ps5|بلايستيشن|دولاب|سرير|كنبة|كنبه|مراتب/i;
